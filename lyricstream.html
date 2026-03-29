@@ -1,0 +1,988 @@
++<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LyricStream</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --surface2: #1a1a26;
+    --border: rgba(255,255,255,0.07);
+    --accent: #e8ff47;
+    --accent2: #7c4dff;
+    --text: #f0efe8;
+    --muted: #6b6a72;
+    --active-line: #e8ff47;
+    --font-display: 'Syne', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+  }
+
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font-body); overflow-x: hidden; }
+
+  /* Noise texture overlay */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+    opacity: 0.6;
+  }
+
+  /* Ambient glow */
+  .glow-orb {
+    position: fixed; border-radius: 50%; filter: blur(100px); pointer-events: none; z-index: 0;
+  }
+  .glow-orb.a { width: 500px; height: 500px; background: rgba(124,77,255,0.12); top: -100px; left: -100px; }
+  .glow-orb.b { width: 400px; height: 400px; background: rgba(232,255,71,0.06); bottom: -80px; right: -80px; }
+
+  /* Header */
+  header {
+    position: relative; z-index: 10;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 20px 32px;
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(20px);
+  }
+  .logo {
+    font-family: var(--font-display);
+    font-size: 22px; font-weight: 800; letter-spacing: -0.5px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .logo-dot { width: 8px; height: 8px; background: var(--accent); border-radius: 50%; animation: pulse 2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{transform:scale(1);opacity:1} 50%{transform:scale(1.4);opacity:0.7} }
+  .logo-tag {
+    font-size: 10px; font-weight: 400; letter-spacing: 2px;
+    color: var(--muted); text-transform: uppercase; font-family: var(--font-body);
+  }
+  .nav-ads-badge {
+    font-size: 11px; padding: 5px 12px; border-radius: 20px;
+    background: rgba(232,255,71,0.1); color: var(--accent);
+    border: 1px solid rgba(232,255,71,0.2); letter-spacing: 1px;
+    text-transform: uppercase; font-weight: 500;
+  }
+
+  /* Ad banner top */
+  .ad-banner-top {
+    position: relative; z-index: 10;
+    background: linear-gradient(90deg, rgba(124,77,255,0.15), rgba(232,255,71,0.08));
+    border-bottom: 1px solid var(--border);
+    padding: 10px 32px;
+    display: flex; align-items: center; justify-content: center; gap: 20px;
+  }
+  .ad-label { font-size: 9px; text-transform: uppercase; letter-spacing: 2px; color: var(--muted); }
+  .ad-content { font-size: 13px; color: rgba(255,255,255,0.5); }
+  .ad-cta {
+    font-size: 12px; padding: 5px 16px; background: var(--accent); color: #000;
+    border-radius: 20px; font-weight: 600; cursor: pointer; text-decoration: none;
+    font-family: var(--font-display);
+  }
+
+  /* Main layout */
+  main {
+    position: relative; z-index: 10;
+    display: grid; grid-template-columns: 60% 40%;
+    gap: 0; min-height: calc(100vh - 110px);
+  }
+
+  /* Left panel */
+  .player-panel {
+    padding: 32px;
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+  }
+
+  /* Track info */
+  .track-header { margin-bottom: 20px; }
+  .track-meta { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+  .track-title {
+    font-family: var(--font-display); font-size: 20px; font-weight: 800;
+    letter-spacing: -1px; line-height: 1.1; color: var(--text);
+  }
+  .track-artist { font-size: 15px; color: var(--muted); margin-top: 4px; font-weight: 300; }
+
+  /* Video container */
+  .video-wrapper {
+    position: relative; width: 100%; height: 350px; background: #000;
+    border-radius: 12px; overflow: hidden; margin-bottom: 24px;
+    border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .video-wrapper video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .video-wrapper iframe { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  /* Controls */
+  .controls {
+    display: flex; align-items: center; gap: 16px; margin-bottom: 24px;
+  }
+  .btn-play {
+    width: 52px; height: 52px; border-radius: 50%;
+    background: var(--accent); border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform 0.15s, box-shadow 0.15s;
+    box-shadow: 0 0 20px rgba(232,255,71,0.3);
+  }
+  .btn-play:hover { transform: scale(1.08); box-shadow: 0 0 30px rgba(232,255,71,0.5); }
+  .btn-play svg { color: #000; }
+  .btn-icon {
+    width: 40px; height: 40px; border-radius: 50%; background: var(--surface2);
+    border: 1px solid var(--border); cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--muted); transition: color 0.15s, background 0.15s;
+  }
+  .btn-icon:hover { color: var(--text); background: var(--surface); }
+  .progress-area { flex: 1; }
+  .progress-bar {
+    width: 100%; height: 3px; background: var(--surface2);
+    border-radius: 2px; cursor: pointer; position: relative; overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%; background: var(--accent); border-radius: 2px;
+    width: 35%; transition: width 0.5s linear;
+  }
+  .time-display { font-size: 12px; color: var(--muted); margin-top: 6px; letter-spacing: 0.5px; }
+
+  /* Queue */
+  .queue-label { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+  .queue-list { display: flex; flex-direction: column; gap: 4px; }
+  .queue-item {
+    display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+    border-radius: 8px; cursor: pointer; transition: background 0.15s;
+  }
+  .queue-item:hover { background: var(--surface2); }
+  .queue-item.active { background: rgba(232,255,71,0.08); }
+  .queue-thumb {
+    width: 48px; height: 34px; border-radius: 6px; object-fit: cover;
+    background: var(--surface2); overflow: hidden; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+  .queue-info { flex: 1; min-width: 0; }
+  .queue-title { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .queue-artist { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .queue-dur { font-size: 11px; color: var(--muted); flex-shrink: 0; }
+  .queue-active-dot { width: 6px; height: 6px; background: var(--accent); border-radius: 50%; flex-shrink: 0; animation: pulse 1.5s ease-in-out infinite; }
+
+  /* Queue empty state */
+  .queue-empty {
+    display: flex; align-items: center; justify-content: center;
+    min-height: 80px; padding: 20px;;
+  }
+  .queue-empty.hidden { display: none; }
+
+  /* Right panel: lyrics */
+  .lyrics-panel {
+    display: flex; flex-direction: column;
+    background: var(--surface);
+    height: 70vh; overflow-y: auto;
+  }
+  .lyrics-header {
+    padding: 20px 28px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .lyrics-title-area { }
+  .lyrics-label { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+  .lyrics-track-name { font-family: var(--font-display); font-size: 15px; font-weight: 700; }
+  .lang-badges { display: flex; gap: 6px; }
+  .lang-badge {
+    font-size: 10px; padding: 3px 10px; border-radius: 20px;
+    font-weight: 500; letter-spacing: 1px; text-transform: uppercase;
+  }
+  .lang-badge.en { background: rgba(255,255,255,0.08); color: var(--text); }
+  .lang-badge.es { background: rgba(124,77,255,0.2); color: #b39dff; border: 1px solid rgba(124,77,255,0.3); }
+
+  .lyrics-scroll {
+    flex: 1; overflow-y: auto; padding: 24px 28px;
+    scrollbar-width: thin; scrollbar-color: var(--surface2) transparent;
+  }
+  .lyrics-scroll::-webkit-scrollbar { width: 4px; }
+  .lyrics-scroll::-webkit-scrollbar-track { background: transparent; }
+  .lyrics-scroll::-webkit-scrollbar-thumb { background: var(--surface2); border-radius: 2px; }
+
+  .lyric-block {
+    margin-bottom: 28px; padding: 12px 16px; border-radius: 10px;
+    border-left: 2px solid transparent;
+    transition: all 0.4s ease; cursor: default;
+  }
+  .lyric-block:hover { background: rgba(255,255,255,0.03); }
+  .lyric-block.active {
+    background: rgba(232,255,71,0.06);
+    border-left-color: var(--accent);
+  }
+  .lyric-block.past { opacity: 0.35; }
+  .lyric-line-en {
+    font-size: 16px; font-weight: 400; line-height: 1.5;
+    color: var(--text); margin-bottom: 4px;
+    transition: color 0.3s;
+  }
+  .lyric-block.active .lyric-line-en {
+    color: var(--accent); font-weight: 500;
+  }
+  .lyric-line-es {
+    font-size: 14px; font-weight: 300; line-height: 1.5;
+    color: var(--muted); font-style: italic;
+    transition: color 0.3s;
+  }
+  .lyric-block.active .lyric-line-es { color: #b39dff; }
+
+  /* Ad between lyrics */
+  .ad-lyrics {
+    margin: 16px 0; padding: 14px 16px;
+    background: rgba(255,255,255,0.03); border-radius: 10px;
+    border: 1px dashed rgba(255,255,255,0.08);
+    display: flex; align-items: center; gap: 12px;
+  }
+  .ad-lyrics-label { font-size: 9px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+  .ad-lyrics-text { font-size: 12px; color: rgba(255,255,255,0.35); flex: 1; }
+  .ad-lyrics-btn { font-size: 11px; padding: 4px 12px; background: rgba(232,255,71,0.1); color: var(--accent); border-radius: 20px; cursor: pointer; white-space: nowrap; }
+
+  /* Footer ad -->
+  .ad-footer {
+    position: relative; z-index: 10;
+    padding: 12px 32px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center; gap: 24px;
+  }
+
+  /* Search bar */
+  .search-container {
+    flex: 1; max-width: 300px; display: flex; align-items: center;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 24px; padding: 8px 14px; gap: 10px;
+    transition: border-color 0.2s, background 0.2s;
+  }
+  .search-container:hover { border-color: rgba(255,255,255,0.15); }
+  .search-container:focus-within {
+    border-color: var(--accent); background: rgba(232,255,71,0.05);
+  }
+  .search-icon { width: 16px; height: 16px; color: var(--muted); flex-shrink: 0; }
+  .search-input {
+    flex: 1; background: none; border: none; color: var(--text);
+    font-size: 13px; font-family: var(--font-body);
+    outline: none; padding: 0;
+  }
+  .search-input::placeholder { color: var(--muted); }
+
+  /* Search result message */
+  .search-result-message {
+    position: fixed; top: 110px; left: 0; right: 0; z-index: 15;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 16px 32px; display: flex; align-items: center; gap: 12px;
+    font-size: 13px; color: var(--text);
+    animation: slideDown 0.3s ease; opacity: 0;
+  }
+  .search-result-message.show { opacity: 1; }
+  @keyframes slideDown {
+    from { transform: translateY(-20px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  .search-spinner {
+    width: 16px; height: 16px; border: 2px solid var(--muted);
+    border-top-color: var(--accent); border-radius: 50%;
+    animation: spin 0.8s linear infinite; flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Search results overlay */
+  .search-overlay {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 20;
+    background: rgba(0,0,0,0.7); backdrop-filter: blur(5px);
+    display: none; align-items: center; justify-content: center;
+    animation: fadeIn 0.2s ease;
+  }
+  .search-overlay.show { display: flex; }
+  html:has(.search-overlay.show) { overflow: hidden; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  .search-results-modal {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; width: 90%; max-width: 800px; max-height: 80vh;
+    overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px;
+  }
+  .search-results-header {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;
+  }
+  .search-results-header h2 { font-size: 18px; font-weight: 700; }
+  .search-close-btn {
+    width: 32px; height: 32px; border: none; background: var(--surface2);
+    border-radius: 50%; cursor: pointer; color: var(--text);
+    display: flex; align-items: center; justify-content: center; font-size: 20px;
+  }
+  .search-close-btn:hover { background: var(--accent); color: #000; }
+
+  .search-cards-container { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
+  .search-card {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden; cursor: pointer;
+    transition: transform 0.2s, border-color 0.2s;
+  }
+  .search-card:hover { transform: scale(1.05); border-color: var(--accent); }
+  .search-card-thumb {
+    width: 100%; aspect-ratio: 16/9; object-fit: cover; background: #000;
+  }
+  .search-card-info { padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .search-card-title { font-size: 12px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .search-card-artist { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .search-loading { text-align: center; padding: 24px; }
+  .search-error { color: #ff6b6b; text-align: center; padding: 16px; font-size: 13px; }
+
+  /* Embedding error message */
+  .embedding-error-message {
+    position: fixed; top: 200px; left: 50%; transform: translateX(-50%); z-index: 25;
+    background: rgba(255, 107, 107, 0.1); border: 1px solid #ff6b6b;
+    border-radius: 12px; padding: 16px 24px; max-width: 400px;
+    text-align: center; color: #ff6b6b; font-size: 13px;
+    animation: slideDown 0.3s ease; font-weight: 500;
+  }
+
+  /* Disabled search cards */
+  .search-card.disabled {
+    opacity: 0.4; pointer-events: none; cursor: not-allowed;
+  }
+
+  /* Lyrics loading state */
+  .lyrics-loading {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 16px; padding: 40px 24px; text-align: center;
+  }
+  .lyrics-loading-spinner {
+    width: 24px; height: 24px; border: 3px solid var(--muted);
+    border-top-color: var(--accent); border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  .lyrics-loading-text { font-size: 13px; color: var(--muted); }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+    .lyrics-panel { min-height: 500px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="glow-orb a"></div>
+<div class="glow-orb b"></div>
+
+<!-- Header -->
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    LyricStream
+    <span class="logo-tag">Beta</span>
+  </div>
+  <div class="search-container">
+    <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+    <input class="search-input" type="text" placeholder="Buscar canciones, artistas...">
+  </div>
+  <div style="display:flex;gap:24px;align-items:center;">
+    <span style="font-size:13px;color:var(--muted);cursor:pointer;">Explorar</span>
+    <span style="font-size:13px;color:var(--muted);cursor:pointer;">Géneros</span>
+    <span style="font-size:13px;color:var(--muted);cursor:pointer;">Top 100</span>
+    <div class="nav-ads-badge">Ad free soon</div>
+  </div>
+</header>
+
+<!-- Search result message -->
+<div class="search-result-message" id="searchMessage">
+  <div class="search-spinner"></div>
+  <span id="searchText">Buscando...</span>
+</div>
+
+<!-- Search results overlay -->
+<div class="search-overlay" id="searchOverlay">
+  <div class="search-results-modal">
+    <div class="search-results-header">
+      <h2>Resultados de búsqueda</h2>
+      <button class="search-close-btn" id="searchCloseBtn">✕</button>
+    </div>
+    <div id="searchResults" class="search-cards-container"></div>
+  </div>
+</div>
+
+<!-- Top ad banner -->
+<div class="ad-banner-top">
+  <span class="ad-label">Publicidad</span>
+  <span class="ad-content">🎧 Descubrí los mejores auriculares de 2025 — Calidad de estudio, precio accesible</span>
+  <a class="ad-cta" href="#">Ver oferta</a>
+</div>
+
+<main>
+  <!-- Left: Player -->
+  <div class="player-panel">
+    <div class="track-header">
+      <div class="track-meta">Reproduciendo ahora</div>
+      <div class="track-title">Bohemian Rhapsody</div>
+      <div class="track-artist">Queen · 1975 · Rock</div>
+    </div>
+
+    <!-- Video embed -->
+    <div class="video-wrapper" id="videoWrapper">
+      <video src="paisaje.mp4" autoplay loop muted playsinline></video>
+      <!-- Hidden YouTube audio player -->
+      <iframe id="youtubeAudio" width="0" height="0" style="visibility:hidden;" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls">
+      <button class="btn-icon" title="Anterior">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+      </button>
+      <button class="btn-play" title="Play/Pause">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <button class="btn-icon" title="Siguiente">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zm2-8.14L11.03 12 8 14.14V9.86zM16 6h2v12h-2z"/></svg>
+      </button>
+      <div class="progress-area">
+        <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
+        <div class="time-display" id="timeDisplay">2:05 / 5:55</div>
+      </div>
+      <button class="btn-icon" title="Volumen">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>
+      </button>
+    </div>
+
+    <!-- Queue -->
+    <div class="queue-label">En la lista</div>
+    <div class="queue-list" id="queueList">
+      <div class="queue-empty">
+        <div style="font-size: 12px; color: var(--muted); text-align: center; padding: 20px;">Buscá una canción arriba para agregarla a la lista</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: Lyrics -->
+  <div class="lyrics-panel">
+    <div class="lyrics-header">
+      <div class="lyrics-title-area">
+        <div class="lyrics-label">Letra con traducción</div>
+        <div class="lyrics-track-name">Bohemian Rhapsody</div>
+      </div>
+      <div class="lang-badges">
+        <span class="lang-badge en">EN</span>
+        <span class="lang-badge es">ES</span>
+      </div>
+    </div>
+
+    <div class="lyrics-scroll" id="lyricsScroll">
+
+      <div class="lyric-block past" data-line="0">
+        <div class="lyric-line-en">Is this the real life?</div>
+        <div class="lyric-line-es">¿Es esto la vida real?</div>
+      </div>
+      <div class="lyric-block past" data-line="1">
+        <div class="lyric-line-en">Is this just fantasy?</div>
+        <div class="lyric-line-es">¿Es esto solo fantasía?</div>
+      </div>
+      <div class="lyric-block past" data-line="2">
+        <div class="lyric-line-en">Caught in a landslide</div>
+        <div class="lyric-line-es">Atrapado en un derrumbe</div>
+      </div>
+      <div class="lyric-block past" data-line="3">
+        <div class="lyric-line-en">No escape from reality</div>
+        <div class="lyric-line-es">Sin escapatoria de la realidad</div>
+      </div>
+      <div class="lyric-block past" data-line="4">
+        <div class="lyric-line-en">Open your eyes</div>
+        <div class="lyric-line-es">Abre tus ojos</div>
+      </div>
+      <div class="lyric-block active" data-line="5">
+        <div class="lyric-line-en">Look up to the skies and see</div>
+        <div class="lyric-line-es">Mira hacia los cielos y ve</div>
+      </div>
+      <div class="lyric-block" data-line="6">
+        <div class="lyric-line-en">I'm just a poor boy, I need no sympathy</div>
+        <div class="lyric-line-es">Soy solo un chico pobre, no necesito simpatía</div>
+      </div>
+      <div class="lyric-block" data-line="7">
+        <div class="lyric-line-en">Because it's easy come, easy go</div>
+        <div class="lyric-line-es">Porque lo que fácil viene, fácil se va</div>
+      </div>
+      <div class="lyric-block" data-line="8">
+        <div class="lyric-line-en">Little high, little low</div>
+        <div class="lyric-line-es">Un poco alto, un poco bajo</div>
+      </div>
+      <div class="lyric-block" data-line="9">
+        <div class="lyric-line-en">Anyway the wind blows doesn't really matter to me</div>
+        <div class="lyric-line-es">De todas formas, el viento sopla y no me importa realmente</div>
+      </div>
+
+      <!-- Ad in lyrics -->
+      <div class="ad-lyrics">
+        <span class="ad-lyrics-label">Ad</span>
+        <span class="ad-lyrics-text">Clases de inglés online · Aprendé mientras escuchás música</span>
+        <span class="ad-lyrics-btn">Ver más</span>
+      </div>
+
+      <div class="lyric-block" data-line="10">
+        <div class="lyric-line-en">Mama, just killed a man</div>
+        <div class="lyric-line-es">Mamá, acabo de matar a un hombre</div>
+      </div>
+      <div class="lyric-block" data-line="11">
+        <div class="lyric-line-en">Put a gun against his head</div>
+        <div class="lyric-line-es">Le puse un arma en la cabeza</div>
+      </div>
+      <div class="lyric-block" data-line="12">
+        <div class="lyric-line-en">Pulled my trigger, now he's dead</div>
+        <div class="lyric-line-es">Jalé el gatillo, ahora está muerto</div>
+      </div>
+      <div class="lyric-block" data-line="13">
+        <div class="lyric-line-en">Mama, life had just begun</div>
+        <div class="lyric-line-es">Mamá, la vida apenas había comenzado</div>
+      </div>
+      <div class="lyric-block" data-line="14">
+        <div class="lyric-line-en">But now I've gone and thrown it all away</div>
+        <div class="lyric-line-es">Pero ahora he ido y lo he tirado todo</div>
+      </div>
+      <div class="lyric-block" data-line="15">
+        <div class="lyric-line-en">Mama, ooh, didn't mean to make you cry</div>
+        <div class="lyric-line-es">Mamá, oh, no quería hacerte llorar</div>
+      </div>
+      <div class="lyric-block" data-line="16">
+        <div class="lyric-line-en">If I'm not back again this time tomorrow</div>
+        <div class="lyric-line-es">Si no regreso mañana a esta hora</div>
+      </div>
+      <div class="lyric-block" data-line="17">
+        <div class="lyric-line-en">Carry on, carry on as if nothing really matters</div>
+        <div class="lyric-line-es">Sigue adelante, como si nada importara realmente</div>
+      </div>
+
+      <!-- Another ad -->
+      <div class="ad-lyrics">
+        <span class="ad-lyrics-label">Ad</span>
+        <span class="ad-lyrics-text">Spotify Premium · 3 meses gratis · Sin interrupciones</span>
+        <span class="ad-lyrics-btn">Probar</span>
+      </div>
+
+      <div class="lyric-block" data-line="18">
+        <div class="lyric-line-en">Too late, my time has come</div>
+        <div class="lyric-line-es">Demasiado tarde, mi hora ha llegado</div>
+      </div>
+      <div class="lyric-block" data-line="19">
+        <div class="lyric-line-en">Sends shivers down my spine</div>
+        <div class="lyric-line-es">Envía escalofríos por mi espalda</div>
+      </div>
+      <div class="lyric-block" data-line="20">
+        <div class="lyric-line-en">Body's aching all the time</div>
+        <div class="lyric-line-es">El cuerpo me duele todo el tiempo</div>
+      </div>
+      <div class="lyric-block" data-line="21">
+        <div class="lyric-line-en">Goodbye everybody, I've got to go</div>
+        <div class="lyric-line-es">Adiós a todos, tengo que irme</div>
+      </div>
+      <div class="lyric-block" data-line="22">
+        <div class="lyric-line-en">Gotta leave you all behind and face the truth</div>
+        <div class="lyric-line-es">Tengo que dejarlos a todos y enfrentar la verdad</div>
+      </div>
+      <div class="lyric-block" data-line="23">
+        <div class="lyric-line-en">Mama, ooh (any way the wind blows)</div>
+        <div class="lyric-line-es">Mamá, oh (de cualquier forma que sople el viento)</div>
+      </div>
+      <div class="lyric-block" data-line="24">
+        <div class="lyric-line-en">I don't want to die</div>
+        <div class="lyric-line-es">No quiero morir</div>
+      </div>
+      <div class="lyric-block" data-line="25">
+        <div class="lyric-line-en">I sometimes wish I'd never been born at all</div>
+        <div class="lyric-line-es">A veces desearía no haber nacido nunca</div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- Footer ad -->
+<div class="ad-footer">
+  <span class="ad-label" style="font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--muted);">Publicidad</span>
+  <span style="font-size:12px;color:rgba(255,255,255,0.35);">🎶 Guitarra eléctrica Fender Squier · ¡Empezá a tocar hoy! · Envío gratis a todo el país</span>
+  <a class="ad-cta" href="#" style="font-size:11px;">Ver producto</a>
+</div>
+
+<script>
+  // YouTube API configuration
+  const YOUTUBE_API_KEY = 'AIzaSyCdVDT88cPxaGvoM7YCTaKNbVdN3ukFsGQ';
+  const YOUTUBE_API_URL = 'https://www.googleapis.com/youtube/v3/search';
+
+  // Track search results and current video
+  let searchResults = [];
+  let currentVideoIndex = -1;
+  let queue = []; // Array to store queue items
+
+  const searchInput = document.querySelector('.search-input');
+  const searchMessage = document.getElementById('searchMessage');
+  const searchText = document.getElementById('searchText');
+  const searchOverlay = document.getElementById('searchOverlay');
+  const searchResults_el = document.getElementById('searchResults');
+  const searchCloseBtn = document.getElementById('searchCloseBtn');
+  const lyricsScroll = document.getElementById('lyricsScroll');
+  const queueList = document.getElementById('queueList');
+
+  // Load next available video if current one fails
+  async function loadNextVideoSafely() {
+    if (searchResults.length === 0) return;
+
+    // Try next videos in the list
+    for (let i = currentVideoIndex + 1; i < searchResults.length; i++) {
+      const nextVideo = searchResults[i];
+      const canEmbed = await checkCanEmbed(nextVideo.videoId);
+      if (canEmbed) {
+        currentVideoIndex = i;
+        loadVideoId(nextVideo.videoId, nextVideo.title, nextVideo.channelName);
+        loadLyrics(nextVideo.title, nextVideo.channelName);
+        return;
+      }
+    }
+
+    // All videos failed, show error
+    showEmbeddingError();
+  }
+
+  // Check if video can be embedded using YouTube API
+  async function checkCanEmbed(videoId) {
+    try {
+      const response = await fetch(
+        `https://www.googleapis.com/youtube/v3/videos?id=${videoId}&part=fileDetails,processingDetails&key=${YOUTUBE_API_KEY}`
+      );
+      const data = await response.json();
+      return data.items && data.items.length > 0;
+    } catch (error) {
+      console.error('Error checking video:', error);
+      return true; // Try anyway
+    }
+  }
+
+  // Load a specific video ID (audio via hidden iframe)
+  function loadVideoId(videoId, title, channelName) {
+    const youtubeAudio = document.getElementById('youtubeAudio');
+    youtubeAudio.src = `https://www.youtube.com/embed/${videoId}?rel=0&modestbranding=1&autoplay=1`;
+    youtubeAudio.title = title;
+
+    document.querySelector('.track-title').textContent = title;
+    document.querySelector('.track-artist').textContent = channelName;
+  }
+
+  // Add video to queue
+  function addToQueue(videoId, title, channelName) {
+    // Check if already in queue
+    const exists = queue.some(item => item.videoId === videoId);
+    if (exists) return; // Don't add duplicates
+
+    queue.push({
+      videoId: videoId,
+      title: title,
+      channelName: channelName
+    });
+
+    updateQueueDisplay();
+  }
+
+  // Update queue display
+  function updateQueueDisplay() {
+    const queueEmpty = queueList.querySelector('.queue-empty');
+    
+    // Clear queue container
+    queueList.innerHTML = '';
+
+    if (queue.length === 0) {
+      // Show empty message
+      const emptyDiv = document.createElement('div');
+      emptyDiv.className = 'queue-empty';
+      emptyDiv.innerHTML = '<div style="font-size: 12px; color: var(--muted); text-align: center; padding: 20px;">Buscá una canción arriba para agregarla a la lista</div>';
+      queueList.appendChild(emptyDiv);
+      return;
+    }
+
+    // Render queue items
+    queue.forEach((item, idx) => {
+      const queueItem = document.createElement('div');
+      queueItem.className = 'queue-item';
+      if (idx === 0) queueItem.classList.add('active');
+      
+      queueItem.innerHTML = `
+        <div class="queue-thumb">🎵</div>
+        <div class="queue-info">
+          <div class="queue-title" title="${item.title}">${item.title}</div>
+          <div class="queue-artist" title="${item.channelName}">${item.channelName}</div>
+        </div>
+        ${idx === 0 ? '<div class="queue-active-dot"></div>' : ''}
+      `;
+      
+      queueItem.addEventListener('click', () => {
+        // Load this video from queue
+        loadVideoId(item.videoId, item.title, item.channelName);
+        loadLyrics(item.title, item.channelName);
+        
+        // Update active state
+        document.querySelectorAll('.queue-item').forEach(q => q.classList.remove('active'));
+        queueItem.classList.add('active');
+      });
+      
+      queueList.appendChild(queueItem);
+    });
+  }
+
+  // Initialize queue display
+  updateQueueDisplay();
+
+  // Load lyrics for a track using LRCLIB API
+  async function loadLyrics(title, artist) {
+    lyricsScroll.innerHTML = `
+      <div class="lyrics-loading">
+        <div class="lyrics-loading-spinner"></div>
+        <div class="lyrics-loading-text">Cargando letra...</div>
+      </div>
+    `;
+
+    try {
+      // Parse artist and track name from title
+      // Common formats: "Title - Artist" or "Artist - Title"
+      let trackName = title;
+      let artistName = artist;
+
+      // Try to extract from title if it contains a dash
+      if (title.includes(' - ')) {
+        const parts = title.split(' - ');
+        if (parts.length >= 2) {
+          // Assume format is "Artist - Song Title" or "Song Title - Artist"
+          trackName = parts[1].trim();
+          artistName = parts[0].trim();
+        }
+      }
+
+      // Clean up names (remove "Official Video", etc.)
+      trackName = trackName.replace(/\s*\(.*\)\s*/g, '').replace(/\s*\[.*\]\s*/g, '').trim();
+      artistName = artistName.replace(/\s*\(.*\)\s*/g, '').replace(/\s*\[.*\]\s*/g, '').trim();
+
+      const params = new URLSearchParams({
+        artist_name: artistName,
+        track_name: trackName
+      });
+
+      const response = await fetch(`https://lrclib.net/api/get?${params}`);
+      const data = await response.json();
+
+      if (!data.lyrics) {
+        lyricsScroll.innerHTML = '<div class="lyrics-loading"><div class="lyrics-loading-text">No se encontró la letra para esta canción</div></div>';
+        return;
+      }
+
+      // Parse lyrics with timestamps and display them
+      displayLyrics(data.lyrics);
+    } catch (error) {
+      console.error('Error cargando letras:', error);
+      lyricsScroll.innerHTML = '<div class="lyrics-loading"><div class="lyrics-loading-text">Error al cargar la letra</div></div>';
+    }
+  }
+
+  // Display lyrics with proper formatting
+  function displayLyrics(lyricsText) {
+    lyricsScroll.innerHTML = '';
+    const lines = lyricsText.split('\n');
+
+    lines.forEach((line, index) => {
+      if (!line.trim()) return;
+
+      // Parse timestamp format: [MM:SS.ms]text
+      const timestampMatch = line.match(/^\[(\d{2}):(\d{2})(\.\d{2,3})?\]/);
+      let lyricText = line;
+
+      if (timestampMatch) {
+        lyricText = line.replace(/^\[\d{2}:\d{2}(?:\.\d{2,3})?\]/, '').trim();
+      }
+
+      if (lyricText) {
+        const block = document.createElement('div');
+        block.className = 'lyric-block';
+        block.setAttribute('data-line', index);
+        block.innerHTML = `<div class="lyric-line-en">${lyricText}</div>`;
+        lyricsScroll.appendChild(block);
+      }
+    });
+  }
+
+  // Close search overlay
+  searchCloseBtn.addEventListener('click', () => {
+    searchOverlay.classList.remove('show');
+  });
+  searchOverlay.addEventListener('click', (e) => {
+    if (e.target === searchOverlay) {
+      searchOverlay.classList.remove('show');
+    }
+  });
+
+  // Search on Enter
+  searchInput.addEventListener('keypress', (e) => {
+    if (e.key === 'Enter' && searchInput.value.trim()) {
+      const query = searchInput.value.trim();
+      performYouTubeSearch(query);
+    }
+  });
+
+  async function performYouTubeSearch(query) {
+    searchText.textContent = `Buscando: "${query}"...`;
+    searchMessage.classList.add('show');
+    searchResults_el.innerHTML = '<div class="search-loading"><div class="search-spinner"></div><p style="margin-top:12px;">Buscando videos...</p></div>';
+    searchOverlay.classList.add('show');
+
+    // Clear previous search results
+    searchResults = [];
+
+    try {
+      const params = new URLSearchParams({
+        part: 'snippet',
+        q: query + ' lyrics',
+        type: 'video',
+        videoEmbeddable: 'true',
+        maxResults: 12,
+        key: YOUTUBE_API_KEY,
+        regionCode: 'AR'
+      });
+
+      const response = await fetch(`${YOUTUBE_API_URL}?${params}`);
+      const data = await response.json();
+
+      if (data.error) {
+        searchResults_el.innerHTML = `<div class="search-error">Error: ${data.error.message}</div>`;
+        return;
+      }
+
+      if (!data.items || data.items.length === 0) {
+        searchResults_el.innerHTML = '<div class="search-error">No se encontraron resultados</div>';
+        return;
+      }
+
+      searchResults_el.innerHTML = '';
+      data.items.forEach((item, idx) => {
+        const title = item.snippet.title;
+        const thumbnail = item.snippet.thumbnails.medium.url;
+        const channelName = item.snippet.channelTitle;
+        const videoId = item.id.videoId;
+
+        // Store in array
+        searchResults.push({
+          videoId: videoId,
+          title: title,
+          channelName: channelName
+        });
+
+        const card = document.createElement('div');
+        card.className = 'search-card';
+        card.setAttribute('data-video-id', videoId);
+        card.innerHTML = `
+          <img class="search-card-thumb" src="${thumbnail}" alt="${title}">
+          <div class="search-card-info">
+            <div class="search-card-title" title="${title}">${title}</div>
+            <div class="search-card-artist" title="${channelName}">${channelName}</div>
+          </div>
+        `;
+        card.addEventListener('click', () => {
+          // Set current video index and load it
+          currentVideoIndex = idx;
+          loadVideoId(videoId, title, channelName);
+          loadLyrics(title, channelName);
+
+          // Add to queue
+          addToQueue(videoId, title, channelName);
+
+          // Close overlay
+          searchOverlay.classList.remove('show');
+          searchMessage.classList.remove('show');
+
+          // Store card for error handling
+          window.currentCardElement = card;
+
+          // Check for embedding errors after a short delay
+          setTimeout(() => {
+            checkForEmbeddingError();
+          }, 2000);
+        });
+        searchResults_el.appendChild(card);
+      });
+
+      searchMessage.classList.remove('show');
+    } catch (error) {
+      console.error('Error en búsqueda:', error);
+      searchResults_el.innerHTML = '<div class="search-error">Error al conectar con YouTube API</div>';
+    }
+  }
+
+  // Detect embedding errors - no longer needed with Pexels background
+  function checkForEmbeddingError() {
+    // All videos are now Pexels, no embedding restrictions
+  }
+
+  // Handle embedding errors
+  function showEmbeddingError() {
+    const errorMsg = document.createElement('div');
+    errorMsg.className = 'embedding-error-message';
+    errorMsg.innerHTML = '⚠️ Ninguno de los videos disponibles permite reproducción externa. Probá otra búsqueda';
+    document.body.appendChild(errorMsg);
+
+    // Disable other cards
+    document.querySelectorAll('.search-card').forEach((c) => {
+      c.classList.add('disabled');
+    });
+
+    // Remove error message after 5 seconds and enable cards
+    setTimeout(() => {
+      errorMsg.remove();
+      document.querySelectorAll('.search-card').forEach((c) => {
+        c.classList.remove('disabled');
+      });
+    }, 5000);
+  }
+
+  // Demo: auto-advance lyrics every 4 seconds
+  const blocks = document.querySelectorAll('.lyric-block[data-line]');
+  let current = 5;
+
+  function setActiveLine(idx) {
+    blocks.forEach((b, i) => {
+      b.classList.remove('active', 'past');
+      if (i < idx) b.classList.add('past');
+      else if (i === idx) b.classList.add('active');
+    });
+    // Auto-scroll within lyrics container only
+    const activeEl = document.querySelector('.lyric-block.active');
+    if (activeEl && lyricsScroll) {
+      const scrollContainer = lyricsScroll;
+      const elementOffset = activeEl.offsetTop;
+      const containerHeight = scrollContainer.clientHeight;
+      const elementHeight = activeEl.clientHeight;
+      const scrollTop = scrollContainer.scrollTop;
+      
+      // Center the element in the visible area
+      const targetScroll = elementOffset - (containerHeight / 2) + (elementHeight / 2);
+      
+      scrollContainer.scrollTo({
+        top: targetScroll,
+        behavior: 'smooth'
+      });
+    }
+    // Update progress bar (rough estimate)
+    const pct = (idx / blocks.length) * 100;
+    document.getElementById('progress').style.width = pct + '%';
+  }
+
+  setActiveLine(current);
+
+  // Advance every 4s for demo
+  setInterval(() => {
+    current = (current + 1) % blocks.length;
+    setActiveLine(current);
+  }, 4000);
+
+  // Click on lyric block to jump
+  blocks.forEach((b, i) => {
+    b.addEventListener('click', () => {
+      current = i;
+      setActiveLine(current);
+    });
+  });
+</script>
+</body>
+</html>
